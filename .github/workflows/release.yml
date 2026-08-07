@@ -1,0 +1,75 @@
+name: Publish release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    name: Build QNAP 5.10.60-qnap module and publish release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout tagged repository
+        uses: actions/checkout@v6
+
+      - name: Validate VERSION against tag
+        shell: bash
+        run: sh ./scripts/check-version.sh "${GITHUB_REF_NAME}"
+
+      - name: Validate repository inputs
+        shell: bash
+        run: sh ./scripts/validate-repository.sh
+
+      - name: Install build dependencies
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential binutils kmod xz-utils zip
+
+      - name: Build iqvlinux for 5.10.60-qnap
+        shell: bash
+        run: sh ./scripts/build-module.sh
+
+      - name: Verify QNAP ABI, module version and vermagic
+        shell: bash
+        run: sh ./scripts/verify-module.sh
+
+      - name: Package release assets
+        shell: bash
+        run: sh ./scripts/package-release.sh
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(tr -d '\r\n' < VERSION)"
+          UPSTREAM="$(tr -d '\r\n' < UPSTREAM_VERSION)"
+          KERNEL="$(tr -d '\r\n' < KERNEL_VERSION)"
+          TAG="${GITHUB_REF_NAME}"
+          ZIP="dist/qnap-iqvlinux-driver-tool-v${VERSION}-${KERNEL}-x86_64.zip"
+          MODULE="dist/iqvlinux-v${UPSTREAM}-${KERNEL}-x86_64.ko"
+          SOURCE="dist/iqvlinux-${UPSTREAM}-upstream-source.tar.gz"
+          SUMS="dist/SHA256SUMS"
+
+          for asset in "$ZIP" "$MODULE" "$SOURCE" "$SUMS"; do
+            test -f "$asset" || { echo "Missing release asset: $asset" >&2; exit 1; }
+          done
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release view "$TAG" --json assets --jq '.assets[].name' | while IFS= read -r asset; do
+              [ -n "$asset" ] && gh release delete-asset "$TAG" "$asset" -y
+            done
+            gh release upload "$TAG" "$ZIP" "$MODULE" "$SOURCE" "$SUMS"
+          else
+            gh release create "$TAG" \
+              "$ZIP" "$MODULE" "$SOURCE" "$SUMS" \
+              --verify-tag \
+              --title "qnap-iqvlinux-driver-tool $TAG" \
+              --generate-notes
+          fi

@@ -1,0 +1,23 @@
+name: Validate repository
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Repository validation only
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Validate metadata, structure and shell syntax
+        shell: bash
+        run: sh ./scripts/validate-repository.sh

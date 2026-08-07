@@ -1,0 +1,14 @@
+build/
+dist/
+logs/
+*.o
+*.ko
+*.mod
+*.mod.c
+*.cmd
+Module.symvers
+modules.order
+*.log
+*.xml
+.DS_Store
+Thumbs.db
